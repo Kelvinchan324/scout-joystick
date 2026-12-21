@@ -1,0 +1,105 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SCOUT / Joystick Lab</title>
+<style>
+*{box-sizing:border-box}body{background:#0c1319;color:#e7f0f5;font:15px/1.45 system-ui;margin:0}main{max-width:1150px;margin:auto;padding:20px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}b,#status{color:#65e2cc}small,label,summary{color:#aec2ce;font-size:14px}header{margin-bottom:16px}button,select{font:600 14px system-ui;cursor:pointer;color:inherit;background:#2a3c49;border:1px solid #435462;padding:11px 15px;border-radius:10px;touch-action:none;user-select:none}button:hover:enabled,button:focus-visible{border-color:#65e2cc}button:disabled,select:disabled{opacity:.46;cursor:default}
+#stop{background:#ab3047;border-color:#fa8497}#enable,button.pressed{background:#64e3cb;color:#081e26}
+.grid{display:grid;gap:14px;grid-template-columns:1.24fr 1fr;margin:14px 0}
+article,details{padding:18px;background:#16222c;border:1px solid #2a3c49;border-radius:16px;min-width:0}
+#scene{background:radial-gradient(ellipse at 50% 48%,#254050,transparent 68%),linear-gradient(#26374366 1px,transparent 1px),linear-gradient(90deg,#26374366 1px,transparent 1px),#121f29;background-size:auto,32px 32px,32px 32px,auto;position:relative}
+#grip{width:100%;height:380px;cursor:grab;touch-action:none;display:block}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.pad button{padding:10px 4px}.pad span{align-self:center;text-align:center;color:#93afc1}
+#msg,#hint{color:#ffc886;overflow-wrap:anywhere}#msg{margin:8px 0 0}
+strong{font:600 29px monospace}p{margin:10px 0}.track{height:6px;background:#344c5a;position:relative;margin:13px 0}.track:before{content:'';position:absolute;left:50%;height:14px;top:-4px;border-left:1px solid white}i{position:absolute;width:12px;height:12px;background:#69e5cc;border-radius:50%;top:-3px;transform:translateX(-50%)}
+.metrics{margin-top:12px;padding-top:10px;border-top:1px solid #354752;font:14px/1.7 monospace;color:#b9d7e5}summary{cursor:pointer}input{accent-color:#65e2cc}#status{font:600 13px monospace}
+@media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:12px}#grip{height:300px}header{position:sticky;top:0;z-index:2;background:#0c1319;padding:8px 0}}
+
+.sticks{display:grid;grid-template-columns:1fr 1fr;gap:18px;text-align:center;margin:16px 0}
+.stick{--tone:#66e4ce;position:relative;width:100%;max-width:215px;aspect-ratio:1;margin:10px auto;border:2px solid var(--tone);border-radius:50%;background:linear-gradient(transparent 49.7%,#446171 50%,transparent 50.4%),linear-gradient(90deg,transparent 49.7%,#446171 50%,transparent 50.4%),repeating-radial-gradient(circle,#0e1923 0 17%,#314453 17.3% 17.9%);touch-action:none;user-select:none}
+#aim{--tone:#ffbb66;cursor:crosshair}#aim[aria-disabled=true]{opacity:.55;cursor:not-allowed}
+.stick em{position:absolute;top:50%;left:50%;border-radius:50%;width:14%;aspect-ratio:1;transform:translate(-50%,-50%);background:var(--tone);box-shadow:0 0 16px #0009;border:2px solid #fff;pointer-events:none}
+.stick span{position:absolute;transform:translate(-50%,-50%);font:bold 13px monospace;color:#dcebf2}
+.sticks output{font:12px monospace;color:#bccdda}#maxNote{color:#ffbb66}#controls{min-width:0}
+@media(max-width:950px){.grid{grid-template-columns:1fr}}
+</style>
+
+<main><header><h1>Joystick Lab <small> / SCOUT 2.0</small></h1><span id="status">Connecting</span>
+<button id="stop">Stop / Space</button></header>
+<div class="grid"><article id="scene"><div class="line"><b>Assembly twin</b><div>
+<button id="full">Full view</button> <button id="motors">Motor detail</button></div></div>
+<canvas id="grip"></canvas><p id="readings"></p><small id="cad"></small>
+<details><summary>Model orientation only</summary><label><input type="checkbox" id="flip1">Reverse pitch</label>
+<label><input type="checkbox" id="flip2">Reverse roll</label></details></article>
+<article><div class="line"><b>Physical joystick</b><small id="mode"></small></div>
+<div class="sticks"><div>Measured<div class="stick" id="measured"><em></em></div><output id="xy"></output></div>
+<div>Velocity request<div class="stick" style="--tone:#ffc178" id="velocity"><em></em></div><output id="vw"></output></div></div>
+<p id="msg"></p><p id="guide"></p>
+<button hidden id="enable">Enable base</button>
+<small id="limit">100% = 0.10 m/s forward or 0.25 rad/s yaw. Positive yaw turns left. Requested speeds only.</small>
+</article></div>
+<article hidden id="setup"><div class="line"><b>Neutral &amp; travel</b><button id="cal">Calibrate</button>
+<div hidden id="wizard"><button id="zero">Capture zero</button> <button id="save">Save travel</button> <button id="cancel">Cancel</button></div></div>
+<p id="travel"></p><small>Keep drive isolated and servo torque off. Check both directions after saving.</small></article>
+</main><script src="/view.js"></script><script>
+const $=id=>document.getElementById(id)
+function dot(id,x,y){
+ const r=Math.max(1,Math.hypot(x,y)),d=$(id).querySelector('em')
+ d.style.left=50+50*x/r+'%';d.style.top=50-50*y/r+'%'
+}
+let mode='', online=false
+function render(s){
+ mode=s.mode; online=true
+ const live=mode==='ROS LIVE',demo=mode==='DEMO'
+ $('status').textContent=mode+' / '+(live?s.status:'NO ROS OUTPUT')
+ $('mode').textContent=live?(s.held?'Switch held':'Switch released'):'Preview'
+ $('enable').hidden=!live
+ $('enable').disabled=s.enabled||!s.ready||s.held||!s.connected
+ $('stop').disabled=mode==='PREVIEW'
+ $('setup').hidden=mode!=='PREVIEW'
+ $('wizard').hidden=!s.calibrating;$('cal').hidden=s.calibrating
+ $('msg').textContent=live&&!s.connected?'No /cmd_vel subscriber. Check the SCOUT driver.':s.note
+ $('guide').textContent=demo?'Drag the measured pad to simulate the grip. Release to centre.':live?'Centre, enable, then hold the physical switch. Release to stop. Keep the emergency stop within reach.':'Move the grip by hand. Verify forward gives positive m/s and right gives negative rad/s.'
+ dot('measured',s.x,s.y);dot('velocity',-s.w/.25,s.v/.1)
+ $('xy').textContent=s.ready?'X '+Math.round(100*s.x)+'%  Y '+Math.round(100*s.y)+'%':'Unavailable'
+ $('vw').textContent=s.v.toFixed(3)+' m/s  '+s.w.toFixed(3)+' rad/s'
+ $('travel').textContent=[1,2].map(i=>(i===1?'Pitch':'Roll')+' [zero, min offset, max offset] '+(s.ranges[i]||'/')).join('  /  ')
+ $('readings').textContent=[1,2].map(i=>{const r=s.rows[i];return r?(i===1?'Pitch':'Roll')+' '+r.p+' ticks / '+r.v+' V / '+(r.t?'ON':'OFF'):'/'}).join('  /  ')
+ $('cad').textContent=cadStatus||(s.ready?'Drag to orbit':'Pose paused')
+ $('grip').style.opacity=s.ready?1:.4
+ if(s.ready){
+ const angle=i=>(((s.rows[i].p-s.zero[i]+43008)%4096)-2048)*Math.PI/2048
+ pitch=angle(1);roll=angle(2);draw()
+ }
+}
+let busy=false
+async function send(k){
+ if(k==='state'&&busy)return
+ if(k==='state')busy=true
+ try{
+ const r=await fetch('/'+k,{method:'POST',headers:{'X-Key':'TOKEN_HERE'},signal:AbortSignal.timeout(450)})
+ if(!r.ok)throw Error()
+ render(await r.json())
+ }catch{
+ online=false;$('enable').disabled=true;$('status').textContent='OFFLINE'
+ $('msg').textContent='Feedback lost. Release switch and use physical E-stop.'
+ $('xy').textContent=$('vw').textContent='Unknown'
+ }finally{if(k==='state')busy=false}
+}
+for(const id of ['cal','zero','save','cancel','enable'])$(id).onclick=()=>send(id)
+const pad=$('measured')
+let point=null
+function move(e){
+ if(mode!=='DEMO'||!pad.hasPointerCapture(e.pointerId))return
+ const b=pad.getBoundingClientRect(),x=2*(e.clientX-b.left)/b.width-1,y=1-2*(e.clientY-b.top)/b.height,r=Math.max(1,Math.hypot(x,y))
+ point='demo/'+x/r+'/'+y/r
+}
+pad.onpointerdown=e=>{if(mode==='DEMO'){pad.setPointerCapture(e.pointerId);move(e)}}
+pad.onpointermove=move
+function stop(){point=null;send(mode==='DEMO'?'demo/0/0':'stop')}
+pad.onlostpointercapture=stop
+$('stop').onclick=stop
+window.addEventListener('keydown',e=>{if(['Space','Escape'].includes(e.code)){e.preventDefault();stop()}})
+window.addEventListener('blur',stop)
+setInterval(()=>{if(!document.hidden){if(point){send(point);point=null}else send('state')}},80)
+send('state')
+</script>

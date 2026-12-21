@@ -1,0 +1,255 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Joystick Lab | V9</title>
+<style>
+*{box-sizing:border-box}body{background:#0c1319;color:#e7f0f5;font:15px/1.45 system-ui;margin:0}main{max-width:1150px;margin:auto;padding:20px}header,.line{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}b,#status{color:#65e2cc}small,label,summary{color:#aec2ce;font-size:14px}header{margin-bottom:16px}button,select{font:600 14px system-ui;cursor:pointer;color:inherit;background:#2a3c49;border:1px solid #435462;padding:11px 15px;border-radius:10px;touch-action:none;user-select:none}button:hover:enabled,button:focus-visible{border-color:#65e2cc}button:disabled,select:disabled{opacity:.46;cursor:default}
+#stop{background:#ab3047;border-color:#fa8497}#enable,button.pressed{background:#64e3cb;color:#081e26}
+.grid{display:grid;gap:14px;grid-template-columns:1.24fr 1fr;margin:14px 0}
+article,details{padding:18px;background:#16222c;border:1px solid #2a3c49;border-radius:16px;min-width:0}
+#scene{background:radial-gradient(ellipse at 50% 48%,#254050,transparent 68%),linear-gradient(#26374366 1px,transparent 1px),linear-gradient(90deg,#26374366 1px,transparent 1px),#121f29;background-size:auto,32px 32px,32px 32px,auto;position:relative}
+#grip{width:100%;height:380px;cursor:grab;touch-action:none;display:block}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}.pad button{padding:10px 4px}.pad span{align-self:center;text-align:center;color:#93afc1}
+#msg,#hint{color:#ffc886;overflow-wrap:anywhere}#msg{margin:8px 0 0}
+strong{font:600 29px monospace}p{margin:10px 0}.track{height:6px;background:#344c5a;position:relative;margin:13px 0}.track:before{content:'';position:absolute;left:50%;height:14px;top:-4px;border-left:1px solid white}i{position:absolute;width:12px;height:12px;background:#69e5cc;border-radius:50%;top:-3px;transform:translateX(-50%)}
+.metrics{margin-top:12px;padding-top:10px;border-top:1px solid #354752;font:14px/1.7 monospace;color:#b9d7e5}summary{cursor:pointer}input{accent-color:#65e2cc}#status{font:600 13px monospace}
+@media(max-width:760px){.grid{grid-template-columns:1fr}main{padding:12px}#grip{height:300px}header{position:sticky;top:0;z-index:2;background:#0c1319;padding:8px 0}}
+
+.sticks{display:grid;grid-template-columns:1fr 1fr;gap:18px;text-align:center;margin:16px 0}
+.stick{--tone:#66e4ce;position:relative;width:100%;max-width:215px;aspect-ratio:1;margin:10px auto;border:2px solid var(--tone);border-radius:50%;background:linear-gradient(transparent 49.7%,#446171 50%,transparent 50.4%),linear-gradient(90deg,transparent 49.7%,#446171 50%,transparent 50.4%),repeating-radial-gradient(circle,#0e1923 0 17%,#314453 17.3% 17.9%);touch-action:none;user-select:none}
+#aim{--tone:#ffbb66;cursor:crosshair}#aim[aria-disabled=true]{opacity:.55;cursor:not-allowed}
+.stick em{position:absolute;top:50%;left:50%;border-radius:50%;width:14%;aspect-ratio:1;transform:translate(-50%,-50%);background:var(--tone);box-shadow:0 0 16px #0009;border:2px solid #fff;pointer-events:none}
+.stick span{position:absolute;transform:translate(-50%,-50%);font:bold 13px monospace;color:#dcebf2}
+.sticks output{font:12px monospace;color:#bccdda}#maxNote{color:#ffbb66}#controls{min-width:0}
+@media(max-width:950px){.grid{grid-template-columns:1fr}}
+</style>
+<main><header><h1>Joystick Lab <small id="build">Checking server</small></h1><span id="status">Connecting</span><button id="stop">Stop &middot; Space</button></header>
+<div class="grid"><article id="scene"><div class="line"><b>Assembly twin</b><div><button id="full">Full view</button> <button id="motors">Motor detail</button></div></div>
+<canvas id="grip" aria-label="Encoder driven joystick assembly"></canvas>
+<div class="line"><span style="color:#ffb76b" id="pitchLabel">Pitch ID 1</span><span style="color:#69e5cc" id="rollLabel">Roll ID 2</span></div>
+<small id="cadNote">Loading assembly</small>
+<details><summary>View settings</summary><small>Drag to orbit. Double-click to reset. Pitch reversal affects only the 3D view. Roll reversal affects the model and both pads.</small><p><label><input type="checkbox" id="flip1"> Reverse CAD pitch</label> &nbsp; <label><input type="checkbox" id="flip2"> Reverse roll</label></p></details></article>
+<article id="controls"><div class="line"><b>Two-axis control</b><label>Torque cap <select id="cap"><option>5%</option><option>10%</option><option>15%</option><option>20%</option><option>25%</option><option value="max" selected>Max</option></select></label></div>
+<div class="line" style="margin-top:12px"><label for="speed">Speed <output id="speedPct">25%</output></label>
+<input id="speed" type="range" min="5" max="100" step="5" value="25" style="flex:1;min-width:80px">
+<button id="home" disabled>Home</button></div>
+<small id="speedNote">90 ticks/s maximum &middot; 100% = 360 ticks/s</small>
+<div class="sticks">
+<div>Measured<div id="actual" class="stick"><em id="actualDot"></em></div><output id="actualXY">Waiting</output></div>
+<div>Command<div id="aim" class="stick" aria-disabled="true"><span style="top:10%;left:50%">W</span><span style="top:50%;left:10%">A</span><span style="top:90%;left:50%">S</span><span style="top:50%;left:90%">D</span><em id="aimDot"></em></div><output id="aimXY">Centre</output></div>
+</div>
+<p>Drag the amber dot or click a target. Release to hold, or hold WASD / arrows. Combine keys for diagonals. Space stops both axes.</p>
+<p id="maxNote">Max uses both servo ceilings. Keep hands clear of the springs.</p>
+<small>Bench only. Disconnect wheelchair drive power. Keep clear of springs and keep a servo power cutoff close. USB loss may leave torque on.</small>
+<div style="display:flex;gap:8px;margin-top:10px">
+<button style="flex:1;color:#081e26" id="enable" disabled>Enable torque</button>
+<button style="flex:1;color:#ffb0b7" id="disable">Disable torque</button></div>
+<small id="torqueStatus">Checking torque</small>
+<p><small id="pid"></small></p><button hidden id="centerMotors">Set encoder midpoints</button>
+<p id="travelNote" style="color:#ffbb66"></p><p id="msg" role="status"></p><button hidden id="retry" onclick="send('retry')">Reconnect</button></article></div>
+<article><div class="line"><b>Neutral &amp; travel</b><button id="cal" disabled onclick="send('cal')">Calibrate</button></div>
+<div id="wizard" hidden><p>Verify torque is off. Centre, capture zero, sweep both axes gently to each stop, then return to centre.</p>
+<div class="line"><button onclick="send('zero')">Capture zero</button><button id="save" onclick="send('save')">Save limits</button><button onclick="send('cancel')">Cancel</button></div><p id="hint"></p></div></article>
+<article><div class="line"><b>Haptics measurements</b><button id="export" disabled>Export CSV</button></div>
+<p><small>Up to 3,000 samples per axis. Current and load are raw registers, not force in newtons. Cap is the servo torque-limit setting, applied on motion and retained in RAM. Power cycling may reset it.</small></p>
+<details><summary>Controls and limits</summary><p>Enable torque once to hold both shafts. A clicked target stays active until replaced or stopped. Hold WASD or arrows to steer. Releasing the keys holds the last commanded position. Disable torque, Space, Escape or leaving this window releases both motors. Springs may pull the grip back. Calibrated motion uses 90% of travel within servo limits. Without a profile, travel is limited to 34 ticks. The model uses 4096 ticks per revolution and direct drive at both joints. Zero is the mounted CAD pose.</p></details></article></main>
+<script src="/view.js"></script>
+<script>
+const el=id=>document.getElementById(id),log=[]
+el('export').onclick=()=>{
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob(['time_ms,source,id,encoder,relative_ticks,volts,temp_c,torque_enabled,limit_permille,current_raw,load_raw,target_ticks,pid_trim_ticks\n'+log.join('\n')],{type:'text/csv'}))
+ link.download='joystick-'+Date.now()+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+let ticket=null,held=null
+const down=new Set()
+// The CAD pitch axis faces opposite the pad Y axis.
+const sign=i=>i===1?1:(el('flip2').checked?-1:1)
+function dot(id,x,y){
+ const r=Math.max(1,Math.hypot(x,y))
+ el(id+'Dot').style.left=(50+50*x/r)+'%'
+ el(id+'Dot').style.top=(50-50*y/r)+'%'
+ el(id+'XY').textContent='X '+Math.round(x*100)+'%  Y '+Math.round(y*100)+'%'
+}
+function resetInput(){
+ pointer=null
+ held=null;down.clear();dot('aim',0,0)
+}
+let session=0,starting=false
+function stopMotion(disable=false){
+ session++;starting=false;resetInput();ticket=null
+ send(disable?'disable':'stop')
+}
+function permitted(){return !!ticket&&!document.hidden}
+const speedPct=()=>Number(el('speed').value)||25
+el('speed').onchange=()=>el('speed').blur()
+el('speed').oninput=()=>{
+ el('speedPct').textContent=speedPct()+'%'
+ el('speedNote').textContent=Math.round(speedPct()*3.6)+' ticks/s maximum / 100% = 360 ticks/s'
+}
+el('home').onclick=()=>{
+ if(!permitted())return
+ down.clear();held={mode:'point',x:0,y:0};dot('aim',0,0)
+}
+function nextCommand(){
+ if(!held)return 'idle/'+ticket
+ let {mode,x,y}=held
+ if(mode==='keys'){
+  x=Number(down.has('d'))-Number(down.has('a'))
+  y=Number(down.has('w'))-Number(down.has('s'))
+  if(!x&&!y)return 'idle/'+ticket
+ }
+ const r=Math.max(1,Math.hypot(x,y))
+ dot('aim',x/r,y/r)
+ return 'xy/'+ticket+'/'+mode+'/'+(sign(2)*x/r).toFixed(6)+'/'+(sign(1)*y/r).toFixed(6)+'/'+speedPct()
+}
+const aim=el('aim')
+let pointer=null
+function pointAt(e){
+ if(!permitted())return
+ const b=el('aim').getBoundingClientRect()
+ let x=2*(e.clientX-b.left)/b.width-1,y=1-2*(e.clientY-b.top)/b.height
+ const r=Math.max(1,Math.hypot(x,y));x/=r;y/=r
+ if(Math.hypot(x,y)<.055)x=y=0
+ down.clear();held={mode:'point',x,y};dot('aim',x,y)
+}
+aim.onpointerdown=e=>{
+ if(!permitted()||pointer!==null||e.button!==0)return
+ e.preventDefault()
+ pointer=e.pointerId;aim.setPointerCapture(pointer);pointAt(e)
+}
+aim.onpointermove=e=>{if(pointer===e.pointerId)pointAt(e)}
+aim.onpointerup=e=>{if(pointer===e.pointerId){pointAt(e);pointer=null}}
+aim.onpointercancel=aim.onlostpointercapture=e=>{
+ if(pointer===e.pointerId){pointer=null;stopMotion()}
+}
+aim.onclick=e=>{if(e.detail===0||e.detail===undefined)pointAt(e)}
+aim.oncontextmenu=e=>e.preventDefault()
+el('cap').onchange=()=>{el('maxNote').hidden=el('cap').value!=='max';el('cap').blur()}
+const mapKey=k=>({ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}[k]||k.toLowerCase())
+window.onkeyup=e=>{
+ if(held?.mode==='keys'&&down.delete(mapKey(e.key))&&!down.size)held=null
+}
+function leave(){if(ticket||starting)stopMotion()}
+document.onvisibilitychange=()=>{if(document.hidden)leave()}
+window.onpagehide=leave
+el('stop').onclick=()=>stopMotion()
+el('disable').onclick=()=>stopMotion(true)
+el('centerMotors').onclick=async()=>{
+ if(prompt('Permanent change to BOTH servo offsets. Disconnect wheelchair drive power. With torque off, centre and support the grip. Keep hands clear and power stable. Type CENTER BOTH to set neutral to 2048.')!=='CENTER BOTH')return
+ el('centerMotors').disabled=true
+ el('msg').textContent='Checking neutral and writing offsets. Keep still and do not interrupt power.'
+ await send('midpoint/CENTER-BOTH')
+}
+el('enable').onclick=async()=>{
+ if(starting||ticket||document.hidden)return
+ const n=++session
+ starting=true;el('enable').disabled=true
+ const result=await send('power/'+(el('cap').value==='max'?'max':parseInt(el('cap').value)))
+ if(n!==session)return
+ starting=false
+ if(result?.build!=='9.7'||!result?.direct||!result.active||!result.ticket)return
+ ticket=result.ticket
+ while(n===session&&permitted()){
+  const action=held,cmd=nextCommand()
+  const state=await send(cmd)
+  if(n!==session||!state||state.ticket!==ticket)break
+  if(action===held&&action?.mode==='point'&&state.holding)held=null
+  await new Promise(resolve=>setTimeout(resolve,28))
+ }
+ if(n===session){ticket=null;resetInput()}
+}
+let busy=0,seq=0,last=0
+function render(s){
+ const outdated=s.live!==undefined&&s.build!=='9.7'
+ el('build').textContent=outdated?'Server update required':'Server 9.7'
+ if(outdated){
+  ticket=null;resetInput()
+  el('status').textContent='OLD SERVER'
+  el('enable').disabled=true
+  el('cal').disabled=true
+  el('msg').textContent='Disable torque here. Press Ctrl+C in the old server terminal, then run StartJoystick.cmd again. Refreshing alone cannot update Python.'
+  el('torqueStatus').textContent=s.live?'Pitch '+(s.rows[1].t?'ON':'OFF')+' / Roll '+(s.rows[2].t?'ON':'OFF'):'Torque unverified'
+  el('grip').style.opacity=.35
+  return
+ }
+
+ el('cap').disabled=starting||!!s.armed||!!s.active
+ for(const i of [1,2])el('flip'+i).disabled=!!s.armed||!!s.active
+ if(ticket&&s.ticket!==ticket){ticket=null;resetInput()}
+ el('status').textContent=(s.port==='demo'?'SIMULATION':s.port)+' / '+(!s.live?'NO FEEDBACK':s.blocked?'LIVE / MOTION LOCKED':s.holding?'HOLDING':s.active?'MOVING':s.armed?'ARMED':s.calibrating?'CALIBRATING':'MONITOR')
+ const unmanaged=s.live&&!s.active&&(s.rows[1].t||s.rows[2].t)
+ el('enable').disabled=!!unmanaged||starting||!s.live||!!s.active||!!s.blocked||!!s.calibrating||!!s.armed
+ el('torqueStatus').textContent=s.live?('Pitch '+(s.rows[1].t?'ON':'OFF')+' / Roll '+(s.rows[2].t?'ON':'OFF')+' - '+(unmanaged?'Torque already on. Disable torque first.':s.active?'Torque enabled. Disable to release.':'Enable torque to control both axes.')):'Torque unverified'
+ el('pid').textContent=s.trim?.[1]!=null?'PID trim (ticks) / Pitch '+s.trim[1]+' / Roll '+s.trim[2]:''
+ el('msg').textContent=unmanaged?'Torque is on outside this session. Click Disable torque, wait for both OFF, then Enable torque.':s.note
+ el('cal').hidden=!!s.calibrating
+ el('cal').disabled=!s.live||s.armed||s.blocked||!!s.active
+ el('wizard').hidden=!s.calibrating
+ el('hint').textContent=s.calibrating?s.note:''
+ el('save').disabled=!s.ranges?.[1]
+ el('retry').textContent=s.live?'Recheck limits':'Reconnect'
+ el('retry').hidden=!s.blocked||!!s.active
+ el('home').disabled=!permitted()||!s.live||!s.active
+ const warnings=[]
+ for(const i of [1,2]){
+  const limits=s.bounds?.[i],travel=s.ranges?.[i]
+  if(!limits||!travel)continue
+  const dir=sign(i)>0?0:1
+  const available=Math.abs(limits[dir]/travel[1+dir])
+  if(available<.88)warnings.push((i===1?'South':'Left')+' limited to '+Math.round(available*100)+'%')
+ }
+ el('centerMotors').hidden=!warnings.length
+ el('centerMotors').disabled=!s.live||!!s.active||!!s.armed||!!s.blocked||!!s.calibrating||!!unmanaged
+ el('travelNote').textContent=warnings.length?warnings.join(' / ')+'. Disable torque and centre the handle before setting encoder midpoints.':''
+ el('aim').setAttribute('aria-disabled',String(!permitted()))
+ const measured=[0,0,0]
+ for(let i of [1,2]){
+ let r=s.rows?.[i],d=((r?.p-s.zero?.[i]+2048)%4096+4096)%4096-2048,a=s.ranges?.[i]
+ // Physical travel uses the measured stops, independent of commanded travel.
+ const span=a&&(d<0?-a[1]:a[2])
+ const ratio=span>0?Math.max(-1,Math.min(1,d/span)):0
+ const valid=s.live&&Number.isFinite(d)
+ if(valid)measured[i]=sign(i)*ratio
+ if(valid){
+  const radians=d*2*Math.PI/4096
+  if(i===1)pitch=radians
+  else roll=radians
+ }
+ el(i===1?'pitchLabel':'rollLabel').textContent=(i===1?'Pitch ID 1':'Roll ID 2')+' / '+(valid?(d*360/4096).toFixed(2)+' deg':'--')+(s.live?(r.t?' / ON':' / OFF'):'')
+ if(s.live&&log.at(-2)?.[0]!==s.sample_ms){
+ log.push([s.sample_ms,s.port==='demo'?'demo':'servo',i,r.p,Number.isFinite(d)?d:'',r.v,r.temp,r.t,r.limit,r.current,r.load,s.goal?.[i]??'',s.trim?.[i]??''].join(','))
+ if(log.length>6000)log.shift()
+ el('export').disabled=false
+ }
+ }
+ const ready=s.live&&s.zero?.[1]!=null&&s.zero?.[2]!=null
+ dot('actual',measured[2],measured[1])
+ const scaled=ready&&[1,2].every(i=>s.ranges?.[i]?.[1]<0&&s.ranges[i][2]>0)
+ el('actualDot').hidden=!scaled
+ if(!scaled)el('actualXY').textContent=!s.live?'No feedback':!ready?'Waiting for zero':'Calibrate both axes'
+ el('grip').style.opacity=ready?1:.35
+ el('cadNote').textContent=cadStatus||(!s.live?'No feedback / pose frozen':!ready?'Capture neutral to sync the assembly':s.port==='demo'?'Simulated encoders / drag to orbit':'Encoder feedback / drag to orbit')
+ draw()
+}
+async function send(k){
+ if(k==='state'&&busy)return
+ let id=++seq;busy++
+ try{let res=await fetch('/'+k,{method:'POST',headers:{'X-Key':'TOKEN_HERE'},signal:AbortSignal.timeout(k.startsWith('midpoint/')?30000:1800)})
+ if(res.status===403){location.reload();return}
+ let s=await res.json();if(id>last){last=id;render(s);return s}}
+ catch{if(id>last){last=id;render({note:'Connection lost. Cut servo power if torque is uncertain. Reload to reconnect.'})}}
+ finally{busy--}}
+window.onkeydown=e=>{
+ if(['SELECT','INPUT'].includes(e.target.tagName)&&e.key!=='Escape'&&e.key!==' ')return
+ if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return
+ let k=mapKey(e.key)
+ if(k==='home'&&e.target.tagName!=='INPUT'){e.preventDefault();el('home').click();return}
+ if(k===' '||k==='escape'){e.preventDefault();stopMotion();return}
+ if(['w','a','s','d'].includes(k)&&permitted()){
+  e.preventDefault();down.add(k)
+  held={mode:'keys'}
+ }
+}
+window.onblur=leave
+setInterval(()=>{if(!ticket&&!starting)send('state')},75);send('state')
+</script>
