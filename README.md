@@ -1,4 +1,18 @@
-# SCOUT Joystick Lab
+<div align="center">
+
+# SCOUT Joystick Lab — AgileX SCOUT 2.0 Teleop
+
+*Raspberry Pi research prototype for dual-STS3215 joystick teleoperation, web CAD preview, and ROS 2 integration on an AgileX SCOUT 2.0.*
+
+[![HARDWARE](https://img.shields.io/badge/HARDWARE-RASPBERRY%20PI%20%C2%B7%20STS3215-10B981?style=for-the-badge&logo=raspberrypi&logoColor=white)](#preview-your-hardware-without-driving)
+[![ROBOT](https://img.shields.io/badge/ROBOT-AGILEX%20SCOUT%202.0-0EA5E9?style=for-the-badge)](#first-run-on-the-pi)
+<br/>
+[![ROS 2](https://img.shields.io/badge/MIDDLEWARE-ROS%202%20HUMBLE-7C3AED?style=for-the-badge&logo=ros&logoColor=white)](#ros-2-integration)
+[![STATUS](https://img.shields.io/badge/STATUS-RESEARCH%20PROTOTYPE-F59E0B?style=for-the-badge)](#first-run-on-the-pi)
+
+</div>
+
+---
 
 Raspberry Pi research prototype for an **unoccupied** AgileX SCOUT 2.0. Use a secured test stand with wheels clear for initial checks. Keep an independent emergency stop accessible. This is experimental software with no safety certification or onboard validation.
 
